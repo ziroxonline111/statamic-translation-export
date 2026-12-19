@@ -1,0 +1,13 @@
+{
+  "resources/css/addon.css": {
+    "file": "assets/addon-DF9Io96a.css",
+    "src": "resources/css/addon.css",
+    "isEntry": true
+  },
+  "resources/js/addon.js": {
+    "file": "assets/addon-CvTMEal8.js",
+    "name": "addon",
+    "src": "resources/js/addon.js",
+    "isEntry": true
+  }
+}

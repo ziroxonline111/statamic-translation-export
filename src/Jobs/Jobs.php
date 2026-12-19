@@ -75,7 +75,10 @@ final class Jobs
     /** Changes a job under a lock, so two imports at once do not lose each other's records. */
     public static function update(string $id, callable $change): ?Job
     {
-        File::ensureDirectoryExists(self::path($id));
+        if (! File::exists(self::path($id, 'job.json'))) {
+            return null;
+        }
+
         $lock = fopen(self::path($id, '.lock'), 'c');
         flock($lock, LOCK_EX);
 
