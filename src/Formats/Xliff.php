@@ -153,7 +153,8 @@ final class Xliff
             $target = null;
             foreach ($tu->childNodes as $child) {
                 if ($child instanceof DOMElement && $child->localName === 'target') {
-                    $target = Markup::fromElement($child);
+                    $target = Markup::fromElement($child, $tags);
+                    Markup::limit($id, $tags);
                     break;
                 }
             }

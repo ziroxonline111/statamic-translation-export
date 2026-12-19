@@ -2,6 +2,7 @@
 
 namespace KareliaLabs\TranslationExport\Import;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use KareliaLabs\TranslationExport\Jobs\Jobs;
 use Statamic\Contracts\Auth\User;
@@ -63,13 +64,30 @@ final class Pending
         File::ensureDirectoryExists($imports);
 
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'csv' ? 'csv' : 'xlf';
-        $stored = date('Y-m-d-His')."-{$site}.{$extension}";
+        // Part of the token makes the name unique, also for two imports in the same second.
+        $stored = Carbon::now()->format('Y-m-d-His')."-{$site}-".substr($token, 0, 8).".{$extension}";
+
+        if (File::exists($imports.DIRECTORY_SEPARATOR.$stored)) {
+            $stored = Carbon::now()->format('Y-m-d-His')."-{$site}-{$token}.{$extension}";
+        }
+
         $pending = Jobs::path($job, 'pending');
 
         File::move($pending.DIRECTORY_SEPARATOR.$token.'.upload', $imports.DIRECTORY_SEPARATOR.$stored);
         File::delete($pending.DIRECTORY_SEPARATOR.$token.'.json');
 
         return $stored;
+    }
+
+    /** Deletes an upload that will not be applied. */
+    public static function forget(string $job, string $token): void
+    {
+        if (! Jobs::valid($job) || ! preg_match('/^[0-9a-f]{32}$/', $token)) {
+            return;
+        }
+
+        $dir = Jobs::path($job, 'pending');
+        File::delete([$dir.DIRECTORY_SEPARATOR.$token.'.upload', $dir.DIRECTORY_SEPARATOR.$token.'.json']);
     }
 
     /** Deletes uploads of every export that were previewed more than a day ago and never applied. */

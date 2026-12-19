@@ -99,7 +99,9 @@ function reset() {
 }
 
 function targetBadge(entry) {
+    if (entry.target === 'new' && entry.saveAs === 'published') return { text: __('New :site version, published', { site: preview.value.site.name }), color: 'sky' };
     if (entry.target === 'new') return { text: __('New :site version, saved as a draft', { site: preview.value.site.name }), color: 'sky' };
+    if (entry.saveAs === 'working-copy') return { text: __('Published, saved as a working copy'), color: 'amber' };
     if (entry.target === 'draft') return { text: __('Draft'), color: 'default' };
     if (entry.target === 'published') return { text: __('Published'), color: 'green' };
     return null;
@@ -159,7 +161,9 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
             <Heading :text="__('Translation imported into :site', { site: result.site })" />
             <p class="mt-1 text-sm">
                 {{ __('Saved :fields in :entries.', { fields: result.fields === 1 ? __('1 field') : __(':count fields', { count: result.fields }), entries: result.entries === 1 ? __('1 entry') : __(':count entries', { count: result.entries }) }) }}
-                <template v-if="result.created">{{ result.created === 1 ? __('1 new localization was created as a draft.') : __(':count new localizations were created as drafts.', { count: result.created }) }}</template>
+                <template v-if="result.created - result.published">{{ result.created - result.published === 1 ? __('1 new localization was created as a draft.') : __(':count new localizations were created as drafts.', { count: result.created - result.published }) }}</template>
+                <template v-if="result.published">{{ result.published === 1 ? __('1 new localization was created and published.') : __(':count new localizations were created and published.', { count: result.published }) }}</template>
+                <template v-if="result.workingCopies">{{ result.workingCopies === 1 ? __('1 entry was saved as a working copy, for someone who may publish it.') : __(':count entries were saved as working copies, for someone who may publish them.', { count: result.workingCopies }) }}</template>
             </p>
             <div class="mt-3 flex flex-wrap gap-2">
                 <Button :href="result.jobs" :text="__('See all exports')" />
@@ -203,11 +207,13 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
             </Panel>
 
             <Alert v-if="preview.totals.outdated" variant="warning" class="mt-4" :text="__('Some fields changed in the source after the export. They are not ticked: tick them to import the translation of the earlier text anyway.')" />
+            <Alert v-if="preview.totals.workingCopies" variant="warning" class="mt-4" data-kte="working-copies" :text="preview.totals.workingCopies === 1 ? __('1 published entry will be saved as a working copy, because you may not publish it. Its published text stays as it is.') : __(':count published entries will be saved as working copies, because you may not publish them. Their published text stays as it is.', { count: preview.totals.workingCopies })" />
+            <Alert v-if="preview.totals.flagged" variant="warning" class="mt-4" data-kte="flagged" :text="__('Some translations add HTML or a link that the source text does not have. Those fields are not ticked: check them before you import them.')" />
             <Alert v-if="preview.unknown" variant="warning" class="mt-4" :text="__(':count texts in the file are not part of this export and are left out.', { count: preview.unknown })" />
             <Alert v-if="preview.duplicates" variant="warning" class="mt-4" :text="__(':count texts appear more than once in the file. The first of each is used.', { count: preview.duplicates })" />
 
             <div class="mt-6 space-y-6">
-                <Panel v-for="entry in preview.entries" :key="entry.id" :heading="entry.title" :data-entry="entry.id">
+                <Panel v-for="entry in preview.entries" :key="entry.id" :heading="entry.title ?? __('Hidden entry')" :data-entry="entry.id">
                     <template #header-actions>
                         <div class="flex flex-wrap items-center justify-end gap-2">
                             <Badge v-if="targetBadge(entry)" size="sm" :color="targetBadge(entry).color" :text="targetBadge(entry).text" />

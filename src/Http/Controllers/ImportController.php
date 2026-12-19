@@ -54,10 +54,17 @@ class ImportController extends CpController
 
         [$job, $site, $parsed] = $this->open($importer, $contents, $name);
 
-        $token = Pending::store($job->id(), $site, $user, $contents, $name);
+        // The upload is kept for Apply only once its preview could be made.
         $plan = $importer->plan($user, $job, $site, $parsed);
+        $token = Pending::store($job->id(), $site, $user, $contents, $name);
 
-        return $this->present($job, $site, $plan, $token, $name);
+        try {
+            return $this->present($job, $site, $plan, $token, $name);
+        } catch (\Throwable $e) {
+            Pending::forget($job->id(), $token);
+
+            throw $e;
+        }
     }
 
     public function apply(Request $request, Importer $importer, string $job, string $token)
@@ -95,6 +102,8 @@ class ImportController extends CpController
                 'site' => $site,
                 'entries' => $result['entries'],
                 'created' => $result['created'],
+                'published' => $result['published'],
+                'workingCopies' => $result['workingCopies'],
                 'fields' => $result['fields'],
                 'file' => $stored,
             ]);
@@ -104,6 +113,8 @@ class ImportController extends CpController
             'entries' => $result['entries'],
             'fields' => $result['fields'],
             'created' => $result['created'],
+            'published' => $result['published'],
+            'workingCopies' => $result['workingCopies'],
             'site' => Site::get($site)->name(),
             'jobs' => cp_route('karelia-translation-export.index'),
         ];
@@ -154,6 +165,8 @@ class ImportController extends CpController
                 'changed' => $fields->where('changed', true)->count(),
                 'blocked' => $entries->filter(fn ($entry) => $entry['problem'])->count(),
                 'outdated' => $fields->where('outdated', true)->count(),
+                'flagged' => $fields->where('flagged', true)->count(),
+                'workingCopies' => $entries->where('saveAs', 'working-copy')->count(),
             ],
         ];
     }

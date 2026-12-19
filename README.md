@@ -21,10 +21,10 @@ Statamic keeps each language of an entry as a localization, but it has no way to
 - **Bard formatting is kept.** Each paragraph and heading, also in lists and quotes, is one segment. Bold, italic, links and other marks are XLIFF inline tags around the words they belong to; line breaks are standalone tags. Link addresses stay on your site.
 - **Existing translations are filled in** in the file, marked for review, so a translator can update a translation instead of starting over.
 - **Preview before anything is saved.** Per entry and field: the text the target site shows now, next to the translation in the file, with formatting.
-- **Warnings** for text that changed in the source after the export (each segment carries a hash of its source text), for entries deleted since, and for segments that are missing or left empty. Fields whose source changed are not ticked.
-- **Apply writes only the ticked fields**, only into the target site. A missing localization is created, as a draft, with the origin Statamic would give it. Fields that are not ticked keep their values, and the files of the source entry and of other sites are not written.
+- **Warnings** for text that changed in the source after the export (each segment carries a hash of its source text), for entries deleted since, for segments that are missing or left empty, and for translations that add HTML or a link the source text does not have. Fields with such changes are not ticked.
+- **Apply writes only the ticked fields**, only into the target site, and saves each entry as the Control Panel would for the importing person: with revisions on, someone who may not publish an entry gets a working copy. A missing localization is created, as a draft, with the origin Statamic would give it. Fields that are not ticked keep their values, and the files of the source entry and of other sites are not written.
 - **A file imported as it was exported changes nothing.** We test this byte for byte, for XLIFF and CSV.
-- **Every export in one list** under *Tools → Translation Export*: date, person, entries, languages, format, status (*Sent*, *Partly imported*, *Imported*, *Outdated*), links to the exported and imported files, and *Delete*.
+- **Your exports in one list** under *Tools → Translation Export*: every export you have access to, with date, person, entries, languages, format, status (*Sent*, *Partly imported*, *Imported*, *Outdated*), links to the exported and imported files, and *Delete* for the person who made it.
 - **Statamic's permissions decide**, checked on the server. See [Who can do what](#who-can-do-what).
 - **Careful with files.** XML is read without document type declarations, entities or network access. Uploads have a size and a segment limit, and only files exported by your own site are accepted.
 
@@ -54,13 +54,13 @@ The export is listed under **Tools → Translation Export**, where each language
 
 **XLIFF.** Send each language's `.xlf` file as it is. Translators fill in the `<target>` of each unit and keep the inline tags (such as `<g id="1">…</g>`) around the words they belong to. The `original` attribute of `<file>` identifies the export: leave it as it is. A unit can be left without a translation.
 
-**CSV.** Open the file in a spreadsheet and write the translation in the **target** column. Keep the **unit** and **job** columns and the first row. The file can be saved with commas, semicolons or tabs, in UTF-8 or UTF-16. Formatting appears as the same inline tags as in XLIFF; keep them around the right words. A cell that a spreadsheet would run as a formula (starting with `=`, `+`, `-` or `@`) starts with an apostrophe in the file; the import removes it again.
+**CSV.** Open the file in a spreadsheet and write the translation in the **target** column. Keep the **unit** and **job** columns and the first row. The file can be saved with commas, semicolons or tabs, in UTF-8 or UTF-16. Formatting appears as the same inline tags as in XLIFF; keep them around the right words. Every cell is in quotes. A cell that a spreadsheet would run as a formula (starting with `=`, `+`, `-`, `@`, a tab or a carriage return) starts with an apostrophe in the file; the import removes it again. Open the file with commas as the separator (in Excel: *Data → From Text/CSV*): a spreadsheet app that splits on semicolons or tabs, as many do in Europe, can split a cell at a semicolon or tab in its text.
 
 ## Importing
 
 1. Open **Tools → Translation Export** and choose **Import translation**.
 2. Upload one language file. A zip from the export needs to be unzipped first.
-3. Check the preview. Each changed field is ticked, except fields whose source text changed after the export. Tick or untick fields as you like.
+3. Check the preview. Each changed field is ticked, except fields whose source text changed after the export and fields where a translation adds HTML or a link the source text does not have. Tick or untick fields as you like. The preview also says which entries will be saved as working copies, and why an entry cannot be imported.
 4. Select **Apply**. Only the ticked fields are written, into that file's site only.
 
 The import is added to the export in the list, and the file you uploaded is kept with it.
@@ -70,16 +70,21 @@ The import is added to the export in the list, and the file you uploaded is kept
 - **Into an existing translation** laid out like the export (the same paragraphs, sets and rows), only the segments whose text differs are replaced. Everything else in the field stays as it is.
 - **Into a translation laid out differently** since the export, the field gets the layout of the exported source, with the translation in it. The preview warns about this.
 - **Into a new translation**, the field gets the layout of the exported source. Segments without a translation keep the source text.
-- **New localizations are drafts**, so nothing goes live before someone publishes it. Their origin is the exported entry, or the root entry when the collection's origin setting is *root*. Like a localization made in the Control Panel, they get the source entry's slug: change it in the entry if each language should have its own URL.
-- **Saving** works like saving in the Control Panel: Statamic's events run, and the entry shows the importing person as its last editor. With revisions on, the import saves the entry directly, without a working copy or a revision, so a published translation shows the new text at once. If the entry has a working copy with unpublished changes, the preview warns: the import leaves the working copy as it is, and publishing it later would replace the imported text.
+- **New localizations are drafts**, so nothing goes live before someone publishes it. With `publish_new_localizations` on, they are published for people who may publish entries in the collection, and saved as drafts for everyone else. Their origin is the exported entry, or the root entry when the collection's origin setting is *root*. Like a localization made in the Control Panel, they get the source entry's slug: change it in the entry if each language should have its own URL.
+- **Saving** works like saving in the Control Panel: Statamic's events run, and the entry shows the importing person as its last editor. With revisions on:
+  - For people who may publish the entry, the import saves the entry itself, so a published translation shows the new text at once. If the entry has a working copy with unpublished changes, the preview warns: the import leaves the working copy as it is, and publishing it later would replace the imported text.
+  - For everyone else, the import into a published entry is saved as a working copy, and the published text stays until someone who may publish the entry publishes it. If the entry already has a working copy, it is not imported, because the import would replace that copy; the preview says so.
+  - Drafts are saved directly, as in the Control Panel.
 - A markdown field is one segment, with its markdown signs (such as `-` before a list item) for the translator to keep. Text fields keep the spaces around their text.
+- **Text, textarea and markdown fields are saved as they are in the file.** A translation that adds HTML tags, or a `javascript:`, `vbscript:` or `data:` link, that the source text does not have is flagged in the preview and not ticked. Check it before you tick it.
 
 ## Who can do what
 
 - **Use Translation Export:** the permission *Export entries for translation and import translated files*, or super user.
 - **Export:** access to the source site and to each target site, and permission to view each entry.
-- **Import:** access to the file's site, and permission to edit each entry in that site. Entries the person may not edit are shown without their current text and cannot be applied. These checks run on the server when the preview is made and again on Apply.
-- **Download an export's files or delete it:** access to its sites and permission to view all its entries.
+- **Import:** access to the file's site, and permission to edit each entry in that site. Entries the person may not edit are shown without their current text and cannot be applied. Entries the person may not view are shown only as *You may not view this entry*, without title, state or link, and are not imported. With revisions on, a published entry is imported as a working copy for people who may not publish it. These checks run on the server when the preview is made and again on Apply.
+- **See an export in the list and download its files:** access to its sites and permission to view all its entries. For an entry deleted since the export, permission to view entries in its collection; if the collection was deleted too, only super users. The list shows who made each export by name; super users also see the email address.
+- **Delete an export:** the person who made it, as long as they may still see it, or a super user.
 
 ## Configuration
 
@@ -94,7 +99,7 @@ php artisan vendor:publish --tag=statamic-translation-export-config
 | `path` | `storage/statamic/translation-export` | Where exports, their files and imported files are kept |
 | `max_upload_kb` | `10240` | The largest file that can be imported |
 | `max_segments` | `20000` | The most segments one imported file may contain |
-| `publish_new_localizations` | `false` | Publish new localizations straight away instead of saving them as drafts |
+| `publish_new_localizations` | `false` | Publish new localizations straight away, for people who may publish entries in the collection, instead of saving them as drafts |
 
 PHP's own `upload_max_filesize` and `post_max_size` also limit uploads.
 
@@ -106,8 +111,10 @@ PHP's own `upload_max_filesize` and `post_max_size` also limit uploads.
 - **Up to 2,000 entries per export.** Export larger collections in parts.
 - **Files are tied to your app key.** Each file is signed with the site's `APP_KEY`, so files exported before the key is changed can no longer be imported. Export them again.
 - **XLIFF 1.2.** XLIFF 2 files are not read.
+- **UTF-8 or UTF-16.** A file that declares another encoding is refused: save it as UTF-8.
+- **Up to 2,000 inline tags in one segment.** A file with more is refused; real texts have a handful.
 - **Link addresses are not in the file.** A link gets the address of the tag it carries: in a new translation that is the source entry's link, and the links of a translation that was filled in keep their own addresses as long as the translator keeps their tags. To point a link at another language's page, change it in the entry.
-- **Files are kept on your site's disk**, one folder per export in `storage/statamic/translation-export`: the export record with a copy of the exported fields, the exported files, and the imported files as they were uploaded. They stay until you delete the export. A preview that is never applied is deleted after a day. Keep that folder when you deploy, as you keep the rest of `storage`.
+- **Files are kept on your site's disk**, one folder per export in `storage/statamic/translation-export`: the export record with a copy of the exported fields, the exported files, and the imported files as they were uploaded. They stay until you delete the export. A preview that is never applied is deleted after a day, and an upload whose preview cannot be made is not kept. Keep that folder when you deploy, as you keep the rest of `storage`.
 - **Not tested:** entries stored in a database instead of files, and files made by specific translation tools. Our tests write and translate the files themselves.
 - **Nothing leaves your server.** The addon makes no network requests and has no telemetry.
 

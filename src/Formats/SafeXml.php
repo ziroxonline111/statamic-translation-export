@@ -71,19 +71,38 @@ final class SafeXml
         }
     }
 
-    /** Files from translation tools are sometimes UTF-16. Everything is read as UTF-8. */
+    /**
+     * Files from translation tools are sometimes UTF-16, with or without a byte
+     * order mark. Everything is turned into UTF-8 before the file is checked, so
+     * that the check reads what the parser reads, and a file that declares any
+     * other encoding is refused.
+     */
     private static function utf8(string $xml): string
     {
+        $converted = false;
+
         if (str_starts_with($xml, "\xEF\xBB\xBF")) {
             $xml = substr($xml, 3);
         } elseif (str_starts_with($xml, "\xFF\xFE") || str_starts_with($xml, "\xFE\xFF")) {
-            $encoding = str_starts_with($xml, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE';
-            $xml = mb_convert_encoding(substr($xml, 2), 'UTF-8', $encoding);
-            $xml = preg_replace('/^(<\?xml[^>]*encoding=["\'])UTF-16(["\'])/i', '${1}UTF-8${2}', $xml);
+            $xml = mb_convert_encoding(substr($xml, 2), 'UTF-8', str_starts_with($xml, "\xFF\xFE") ? 'UTF-16LE' : 'UTF-16BE');
+            $converted = true;
+        } elseif (str_starts_with($xml, "<\0") || str_starts_with($xml, "\0<")) {
+            $xml = mb_convert_encoding($xml, 'UTF-8', str_starts_with($xml, "<\0") ? 'UTF-16LE' : 'UTF-16BE');
+            $converted = true;
         }
 
-        if (! mb_check_encoding($xml, 'UTF-8')) {
+        if (str_contains($xml, "\0") || ! mb_check_encoding($xml, 'UTF-8')) {
             throw new ImportException(__('The file is not UTF-8 or UTF-16 text.'));
+        }
+
+        if (preg_match('/^<\?xml\s[^>]*?\bencoding\s*=\s*(["\'])(.*?)\1/i', $xml, $m, PREG_OFFSET_CAPTURE)) {
+            $declared = strtoupper(trim($m[2][0]));
+
+            if ($converted && in_array($declared, ['UTF-16', 'UTF-16LE', 'UTF-16BE'], true)) {
+                $xml = substr_replace($xml, 'UTF-8', $m[2][1], strlen($m[2][0]));
+            } elseif (! in_array($declared, ['UTF-8', 'UTF8'], true)) {
+                throw new ImportException(__('The file says its text is in :encoding. Only UTF-8 and UTF-16 files can be imported: save it as UTF-8 and import it again.', ['encoding' => mb_substr($m[2][0], 0, 40)]));
+            }
         }
 
         return $xml;

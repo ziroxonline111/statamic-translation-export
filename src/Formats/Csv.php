@@ -6,9 +6,10 @@ use KareliaLabs\TranslationExport\ImportException;
 
 /**
  * CSV with one row per segment: unit, entry, field, source, target, job.
- * Quoting follows RFC 4180 (a quote inside a cell is doubled, backslashes are
- * plain text), the file starts with a UTF-8 byte order mark for spreadsheet
- * apps, and source and target use the same inline markup as the XLIFF files.
+ * Every cell is quoted, as RFC 4180 allows (a quote inside a cell is doubled,
+ * backslashes are plain text), the file starts with a UTF-8 byte order mark for
+ * spreadsheet apps, and source and target use the same inline markup as the
+ * XLIFF files.
  *
  * A cell that a spreadsheet app would run as a formula (one starting with =, +,
  * -, @, a tab or a carriage return), or that starts with an apostrophe, gets an
@@ -20,28 +21,34 @@ final class Csv
 
     public static function write(array $file): string
     {
-        $handle = fopen('php://temp', 'r+');
-        fwrite($handle, "\xEF\xBB\xBF");
-        fputcsv($handle, self::COLUMNS, ',', '"', '', "\r\n");
+        $lines = [self::line(self::COLUMNS)];
 
         foreach ($file['entries'] as $entry) {
             foreach ($entry['units'] as $unit) {
-                fputcsv($handle, [
+                $lines[] = self::line([
                     $unit['id'],
                     self::guard($entry['title']),
                     self::guard($unit['label']),
                     self::guard(Markup::toString($unit['source'], $unit['codes'])),
                     $unit['target'] === null ? '' : self::guard(Markup::toString($unit['target'], $unit['codes'])),
                     $file['stamp'],
-                ], ',', '"', '', "\r\n");
+                ]);
             }
         }
 
-        rewind($handle);
-        $csv = stream_get_contents($handle);
-        fclose($handle);
+        return "\xEF\xBB\xBF".implode("\r\n", $lines)."\r\n";
+    }
 
-        return $csv;
+    /**
+     * One row with every cell in quotes. A reader that keeps track of quotes
+     * across the row never splits a cell at a semicolon or tab inside it. A
+     * reader that honours quotes only at the start of a cell, as RFC 4180 and
+     * PHP's str_getcsv do, can still split such a cell if it uses semicolons or
+     * tabs as separators: open the file with commas as separators.
+     */
+    private static function line(array $cells): string
+    {
+        return implode(',', array_map(fn ($cell) => '"'.str_replace('"', '""', (string) $cell).'"', $cells));
     }
 
     public static function guard(string $value): string
@@ -115,7 +122,11 @@ final class Csv
             }
 
             $target = self::unguard((string) ($row[$columns['target']] ?? ''));
-            $units[$id] = $target === '' ? [] : Markup::fromString($target);
+            $units[$id] = $target === '' ? [] : Markup::fromString($target, $tags);
+
+            if ($target !== '') {
+                Markup::limit($id, $tags);
+            }
         }
 
         fclose($handle);

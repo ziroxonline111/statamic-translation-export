@@ -143,36 +143,33 @@ function progress(target) {
                     <div class="kte-cell">
                         <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Files') }}</span>
                         <div class="min-w-0 space-y-1">
-                            <template v-if="job.canManage">
-                                <ul class="space-y-0.5">
-                                    <li v-for="file in job.files" :key="file.name">
-                                        <a :href="file.url" class="text-blue-600 hover:underline dark:text-blue-400" :title="file.name">{{ file.label }}</a>
+                            <ul class="space-y-0.5">
+                                <li v-for="file in job.files" :key="file.name">
+                                    <a :href="file.url" class="text-blue-600 hover:underline dark:text-blue-400" :title="file.name">{{ file.label }}</a>
+                                </li>
+                            </ul>
+                            <details v-if="job.imports.length" class="text-xs">
+                                <summary class="cursor-pointer text-gray-600 dark:text-gray-400">
+                                    {{ job.imports.length === 1 ? __('1 import') : __(':count imports', { count: job.imports.length }) }}
+                                </summary>
+                                <ul class="mt-1 space-y-1">
+                                    <li v-for="item in job.imports" :key="item.name">
+                                        <a :href="item.url" class="text-blue-600 hover:underline dark:text-blue-400">{{ item.site }}</a>,
+                                        {{ formatTime(item.at) }}, {{ item.user }}:
+                                        {{ item.fields === 1 ? __('1 field') : __(':count fields', { count: item.fields }) }}
                                     </li>
                                 </ul>
-                                <details v-if="job.imports.length" class="text-xs">
-                                    <summary class="cursor-pointer text-gray-600 dark:text-gray-400">
-                                        {{ job.imports.length === 1 ? __('1 import') : __(':count imports', { count: job.imports.length }) }}
-                                    </summary>
-                                    <ul class="mt-1 space-y-1">
-                                        <li v-for="item in job.imports" :key="item.name">
-                                            <a :href="item.url" class="text-blue-600 hover:underline dark:text-blue-400">{{ item.site }}</a>,
-                                            {{ formatTime(item.at) }}, {{ item.user }}:
-                                            {{ item.fields === 1 ? __('1 field') : __(':count fields', { count: item.fields }) }}
-                                        </li>
-                                    </ul>
-                                </details>
-                                <div class="pt-1">
-                                    <div v-if="confirming === job.id" class="space-y-2">
-                                        <p class="text-xs">{{ __('Delete this export and its files? Files sent for translation can no longer be imported.') }}</p>
-                                        <div class="flex gap-2">
-                                            <Button size="xs" variant="danger" :text="__('Delete')" :loading="busy === job.id" @click="remove(job)" />
-                                            <Button size="xs" :text="__('Keep')" @click="confirming = null" />
-                                        </div>
+                            </details>
+                            <div v-if="job.canDelete" class="pt-1">
+                                <div v-if="confirming === job.id" class="space-y-2">
+                                    <p class="text-xs">{{ __('Delete this export and its files? Files sent for translation can no longer be imported.') }}</p>
+                                    <div class="flex gap-2">
+                                        <Button size="xs" variant="danger" :text="__('Delete')" :loading="busy === job.id" @click="remove(job)" />
+                                        <Button size="xs" :text="__('Keep')" @click="confirming = null" />
                                     </div>
-                                    <Button v-else size="xs" variant="subtle" icon="trash" :text="__('Delete')" @click="confirming = job.id" />
                                 </div>
-                            </template>
-                            <span v-else class="text-xs text-gray-500 dark:text-gray-400">{{ __('You do not have access to every entry and site in this export.') }}</span>
+                                <Button v-else size="xs" variant="subtle" icon="trash" :text="__('Delete')" @click="confirming = job.id" />
+                            </div>
                         </div>
                     </div>
                 </li>

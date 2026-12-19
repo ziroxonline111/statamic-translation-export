@@ -6,6 +6,7 @@ use DOMDocument;
 use DOMElement;
 use DOMNode;
 use DOMText;
+use KareliaLabs\TranslationExport\ImportException;
 
 /**
  * Writes and reads the content of one segment as XLIFF 1.2 inline markup:
@@ -15,6 +16,9 @@ use DOMText;
 final class Markup
 {
     public const NS = 'urn:oasis:names:tc:xliff:document:1.2';
+
+    /** The most inline tags one translated segment may have. Real texts have a handful. */
+    public const MAX_TAGS = 2000;
 
     public static function ctype(array $code): string
     {
@@ -92,17 +96,34 @@ final class Markup
         return $out;
     }
 
-    /** Reads the inline content of a <source> or <target> element. */
-    public static function fromElement(DOMNode $element): array
+    /**
+     * Reads the inline content of a <source> or <target> element.
+     *
+     * @param  int|null  $tags  gets the number of inline tags in it
+     */
+    public static function fromElement(DOMNode $element, ?int &$tags = null): array
     {
         $tokens = [];
         $pairs = [];
-        self::read($element, $tokens, $pairs);
+        $tags = 0;
+        self::read($element, $tokens, $pairs, $tags);
 
         return self::mergeText($tokens);
     }
 
-    private static function read(DOMNode $node, array &$tokens, array &$pairs): void
+    /** Refuses a translated segment with more inline tags than any real text has. */
+    public static function limit(string $unit, int $tags): void
+    {
+        if ($tags > self::MAX_TAGS) {
+            throw new ImportException(__('The translation of :unit has :count inline tags, and one text may have at most :max. Check the tags in the translation tool, or export the entry again.', [
+                'unit' => $unit,
+                'count' => number_format($tags),
+                'max' => number_format(self::MAX_TAGS),
+            ]));
+        }
+    }
+
+    private static function read(DOMNode $node, array &$tokens, array &$pairs, int &$tags): void
     {
         foreach ($node->childNodes as $child) {
             if ($child instanceof DOMText) {
@@ -116,18 +137,19 @@ final class Markup
                 continue;
             }
 
+            $tags++;
             $name = $child->localName;
             $id = self::number($child->getAttribute('id'));
 
             if ($name === 'g') {
                 if ($id === null) {
-                    self::read($child, $tokens, $pairs);
+                    self::read($child, $tokens, $pairs, $tags);
 
                     continue;
                 }
 
                 $tokens[] = ['o', $id];
-                self::read($child, $tokens, $pairs);
+                self::read($child, $tokens, $pairs, $tags);
                 $tokens[] = ['c', $id];
             } elseif ($name === 'x') {
                 if ($id !== null) {
@@ -150,14 +172,16 @@ final class Markup
                 continue;
             } else {
                 // <mrk> segment markers and anything else: keep the text inside.
-                self::read($child, $tokens, $pairs);
+                self::read($child, $tokens, $pairs, $tags);
             }
         }
     }
 
     /** Reads a CSV cell. Text that is not valid markup, such as a bare "&", is read as plain text. */
-    public static function fromString(string $markup): array
+    public static function fromString(string $markup, ?int &$tags = null): array
     {
+        $tags = 0;
+
         if (! str_contains($markup, '<') && ! str_contains($markup, '&')) {
             return $markup === '' ? [] : [['t', $markup]];
         }
@@ -166,7 +190,7 @@ final class Markup
             $element = SafeXml::fragment($attempt);
 
             if ($element) {
-                return self::fromElement($element);
+                return self::fromElement($element, $tags);
             }
         }
 

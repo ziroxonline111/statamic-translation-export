@@ -9,6 +9,7 @@ use KareliaLabs\TranslationExport\Import\Pending;
 use KareliaLabs\TranslationExport\Jobs\Job;
 use KareliaLabs\TranslationExport\Jobs\Jobs;
 use KareliaLabs\TranslationExport\Jobs\Status;
+use Statamic\Contracts\Auth\User as UserContract;
 use Statamic\Facades\Collection;
 use Statamic\Facades\Site;
 use Statamic\Facades\User;
@@ -16,7 +17,7 @@ use Statamic\Http\Controllers\CP\CpController;
 use Statamic\Statamic;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
-/** Tools > Translation Export: every export, its status and its files. */
+/** Tools > Translation Export: the exports the person may see, their status and their files. */
 class JobsController extends CpController
 {
     public function index()
@@ -78,8 +79,8 @@ class JobsController extends CpController
         $this->authorize(Access::PERMISSION);
         $found = $this->find($job);
 
-        if (! Access::job(User::current(), $found)) {
-            throw new AuthorizationException(__('You do not have access to every entry and site in this export, so you cannot delete it.'));
+        if (! Access::delete(User::current(), $found)) {
+            throw new AuthorizationException(__('Only the person who made this export, or a super user, can delete it.'));
         }
 
         Jobs::delete($found->id());
@@ -92,18 +93,22 @@ class JobsController extends CpController
         return Jobs::find($id) ?? throw new NotFoundHttpException(__('This export no longer exists.'));
     }
 
+    /** The exports the person may see: those whose sites and entries they all have access to. */
     private function rows(): array
     {
         $user = User::current();
         $people = [];
+        $person = function ($id) use ($user, &$people) {
+            $key = (string) $id;
+            $people[$key] ??= ($id === null ? null : User::find($id)) ?? false;
 
-        return Jobs::all()->map(function (Job $job) use ($user, &$people) {
+            return self::person($people[$key] ?: null, $user->isSuper());
+        };
+
+        return Jobs::all()->filter(fn (Job $job) => Access::job($user, $job))->map(function (Job $job) use ($user, $person) {
             $status = Status::of($job);
-            $allowed = Access::job($user, $job);
-            $person = $job->get('user');
-            $people[$person] ??= User::find($person);
             $site = fn ($handle) => Site::get($handle)?->name() ?? $handle;
-            $file = fn ($name) => $allowed ? cp_route('karelia-translation-export.file', [$job->id(), $name]) : null;
+            $file = fn ($name) => cp_route('karelia-translation-export.file', [$job->id(), $name]);
 
             $files = [];
             foreach ($job->files() as $key => $name) {
@@ -120,7 +125,7 @@ class JobsController extends CpController
             return [
                 'id' => $job->id(),
                 'createdAt' => $job->get('created_at'),
-                'user' => $people[$person]?->name() ?: ($people[$person]?->email() ?? __('Deleted user')),
+                'user' => $person($job->get('user')),
                 'entries' => count($job->entries()),
                 'collections' => $collections,
                 'segments' => $job->unitCount(),
@@ -137,21 +142,34 @@ class JobsController extends CpController
                 'outdated' => $status['outdated'],
                 'deleted' => $status['deleted'],
                 'files' => $files,
-                'imports' => collect($job->get('imports', []))->map(function ($import) use ($site, $file, &$people) {
-                    $people[$import['user']] ??= User::find($import['user']);
-
-                    return [
-                        'at' => $import['at'],
-                        'site' => $site($import['site']),
-                        'user' => $people[$import['user']]?->name() ?: ($people[$import['user']]?->email() ?? __('Deleted user')),
-                        'entries' => $import['entries'],
-                        'fields' => $import['fields'],
-                        'name' => $import['file'],
-                        'url' => $file($import['file']),
-                    ];
-                })->reverse()->values()->all(),
-                'canManage' => $allowed,
+                'imports' => collect($job->get('imports', []))->map(fn ($import) => [
+                    'at' => $import['at'],
+                    'site' => $site($import['site']),
+                    'user' => $person($import['user'] ?? null),
+                    'entries' => $import['entries'],
+                    'fields' => $import['fields'],
+                    'name' => $import['file'],
+                    'url' => $file($import['file']),
+                ])->reverse()->values()->all(),
+                // As Access::delete: the list already holds only exports the person may see.
+                'canDelete' => $user->isSuper() || (string) $job->get('user') === (string) $user->id(),
             ];
-        })->all();
+        })->values()->all();
+    }
+
+    /** A person's name. Super users also see the email address. */
+    private static function person(?UserContract $found, bool $super): string
+    {
+        if (! $found) {
+            return __('Deleted user');
+        }
+
+        $name = trim((string) ($found->get('name') ?: $found->get('first_name').' '.$found->get('last_name')));
+
+        if ($super) {
+            return $name !== '' ? "{$name} ({$found->email()})" : (string) $found->email();
+        }
+
+        return $name !== '' ? $name : __('A user without a name');
     }
 }

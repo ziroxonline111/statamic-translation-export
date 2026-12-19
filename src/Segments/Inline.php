@@ -57,6 +57,52 @@ final class Inline
     }
 
     /**
+     * The tokens that can be built. A tag whose number is not one of the
+     * segment's codes is dropped (its text stays), and so is a tag opened again
+     * while it is open, with its close, and a close without an open. What is left
+     * never holds more open tags at a time than the segment has marks, however
+     * many tags a file has.
+     *
+     * @param  array  $problems  gets ['unknown', number] for each unknown number
+     */
+    public static function clean(array $tokens, array $codes, array &$problems = []): array
+    {
+        $out = [];
+        $open = [];
+        $again = [];
+
+        foreach ($tokens as $token) {
+            [$kind, $value] = $token;
+
+            if ($kind === 't') {
+                $out[] = $token;
+            } elseif ($kind === 'o') {
+                if (($codes[$value][0] ?? null) !== 'm') {
+                    $problems[] = ['unknown', $value];
+                } elseif (isset($open[$value])) {
+                    $again[$value] = ($again[$value] ?? 0) + 1;
+                } else {
+                    $open[$value] = true;
+                    $out[] = $token;
+                }
+            } elseif ($kind === 'c') {
+                if (! empty($again[$value])) {
+                    $again[$value]--;
+                } elseif (isset($open[$value])) {
+                    unset($open[$value]);
+                    $out[] = $token;
+                }
+            } elseif (($codes[$value][0] ?? null) === 'n') {
+                $out[] = $token;
+            } else {
+                $problems[] = ['unknown', $value];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Builds inline nodes from tokens. Unknown numbers are dropped and reported
      * in $problems; their text is kept.
      */
@@ -65,15 +111,9 @@ final class Inline
         $nodes = [];
         $stack = [];
 
-        foreach ($tokens as [$kind, $value]) {
+        foreach (self::clean($tokens, $codes, $problems) as [$kind, $value]) {
             if ($kind === 'o') {
-                $code = $codes[$value] ?? null;
-
-                if (! $code || $code[0] !== 'm') {
-                    $problems[] = ['unknown', $value];
-                }
-
-                $stack[] = [$value, $code && $code[0] === 'm' ? $code[1] : null];
+                $stack[] = [$value, $codes[$value][1]];
 
                 continue;
             }
@@ -111,15 +151,7 @@ final class Inline
                 continue;
             }
 
-            $code = $codes[$value] ?? null;
-
-            if (! $code || $code[0] !== 'n') {
-                $problems[] = ['unknown', $value];
-
-                continue;
-            }
-
-            $nodes[] = self::withMarks($code[1], $marks);
+            $nodes[] = self::withMarks($codes[$value][1], $marks);
         }
 
         return $nodes;

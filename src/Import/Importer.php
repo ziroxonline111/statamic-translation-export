@@ -4,6 +4,7 @@ namespace KareliaLabs\TranslationExport\Import;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
+use KareliaLabs\TranslationExport\Access;
 use KareliaLabs\TranslationExport\Formats\Csv;
 use KareliaLabs\TranslationExport\Formats\Xliff;
 use KareliaLabs\TranslationExport\ImportException;
@@ -27,9 +28,21 @@ use Statamic\Facades\Site;
  * A field is written only when at least one of its segments differs from the
  * text the target site shows now. Nothing else is touched: other fields, other
  * sites and the source entry stay as they are, byte for byte.
+ *
+ * An entry is saved as the Control Panel would save it for the importing person:
+ * with revisions on, a published entry they may not publish gets a working copy.
  */
 final class Importer
 {
+    /** How an entry is saved: the entry itself, a working copy of it, or a new localization. */
+    public const ENTRY = "entry";
+
+    public const WORKING_COPY = "working-copy";
+
+    public const DRAFT = "draft";
+
+    public const PUBLISHED = "published";
+
     public function __construct(private Extractor $extractor = new Extractor) {}
 
     public static function maxUnits(): int
@@ -118,11 +131,14 @@ final class Importer
 
         $plan = [
             'id' => $id,
-            'title' => $record['title'],
+            'title' => null,
             'collection' => $record['collection'],
             'exists' => (bool) $source,
+            'visible' => false,
             'target' => null,
+            'saveAs' => null,
             'allowed' => false,
+            'denied' => false,
             'problem' => null,
             'notice' => null,
             'editUrl' => null,
@@ -130,6 +146,12 @@ final class Importer
         ];
 
         if (! $source) {
+            if (! Access::entry($user, $id, $record)) {
+                return $this->hidden($plan);
+            }
+
+            $plan['visible'] = true;
+            $plan['title'] = $record['title'];
             $plan['problem'] = __('This entry was deleted after the export, so its translation cannot be imported.');
 
             foreach ($record['fields'] as $handle => $field) {
@@ -142,21 +164,23 @@ final class Importer
         $target = $source->in($site);
         $made = $target ?? $this->localize($source, $site);
 
-        $plan['title'] = (string) ($source->value('title') ?: $record['title']);
+        if (! $user->can('view', $made)) {
+            return $this->hidden($plan);
+        }
+
+        $plan['visible'] = true;
+        $plan['title'] = (string) ($made->value('title') ?: $record['title']);
         $plan['target'] = $target ? ($target->published() ? 'published' : 'draft') : 'new';
-        $plan['editUrl'] = ($target ?? $source)->editUrl();
+        $plan['editUrl'] = $target ? $target->editUrl() : ($user->can('view', $source) ? $source->editUrl() : null);
 
         if (! $source->collection()->sites()->contains($site)) {
             $plan['problem'] = __('The collection is not available in :site.', ['site' => $siteName]);
         } elseif (! $user->can('edit', $made)) {
             $plan['problem'] = __('You do not have permission to edit this entry in :site.', ['site' => $siteName]);
+            $plan['denied'] = true;
         } else {
-            $plan['allowed'] = true;
-        }
-
-        // The import saves the entry itself. A working copy is left as it is, and publishing it later would win.
-        if ($target && $target->revisionsEnabled() && $target->hasWorkingCopy()) {
-            $plan['notice'] = __('This entry has unpublished changes in :site (a working copy). The import saves the entry itself and leaves the working copy as it is, so publishing the working copy later would replace the imported text.', ['site' => $siteName]);
+            [$plan['saveAs'], $plan['problem'], $plan['notice']] = $this->saving($user, $target, $made, $siteName);
+            $plan['allowed'] = $plan['problem'] === null;
         }
 
         foreach ($record['fields'] as $handle => $field) {
@@ -166,6 +190,54 @@ final class Importer
         }
 
         return $plan;
+    }
+
+    /** An entry the person may not view: nothing about it is shown, and it is not imported. */
+    private function hidden(array $plan): array
+    {
+        return array_merge($plan, [
+            'title' => null,
+            'collection' => null,
+            'exists' => null,
+            'denied' => true,
+            'problem' => __('You may not view this entry.'),
+        ]);
+    }
+
+    /**
+     * How the import saves an entry, as the Control Panel would for this person:
+     *
+     *  - a new localization is a draft, or published when the config says so and the person may publish it;
+     *  - with revisions on, a published entry the person may not publish gets a working copy, and its published
+     *    text stays as it is. If it already has a working copy, the entry is not imported: the import would
+     *    replace that copy;
+     *  - otherwise the entry itself is saved, and a working copy it has is left as it is.
+     *
+     * @return array{0: ?string, 1: ?string, 2: ?string} how it is saved, why it cannot be, and a notice
+     */
+    private function saving(User $user, ?EntryContract $target, EntryContract $made, string $siteName): array
+    {
+        if (! $target) {
+            $publish = config('statamic-translation-export.publish_new_localizations', false) && $user->can('publish', $made);
+
+            return [$publish ? self::PUBLISHED : self::DRAFT, null, null];
+        }
+
+        $revisions = $target->revisionsEnabled();
+
+        if ($revisions && $target->published() && ! $user->can('publish', $target)) {
+            if ($target->hasWorkingCopy()) {
+                return [null, __('This entry has unpublished changes in :site (a working copy), and you may not publish it. The import would replace that working copy, so this entry is not imported. Ask someone who may publish the entry to publish or delete the working copy first.', ['site' => $siteName]), null];
+            }
+
+            return [self::WORKING_COPY, null, __('You may not publish this entry, so the import is saved as a working copy of the :site version. The published text stays as it is until someone who may publish the entry publishes the working copy.', ['site' => $siteName])];
+        }
+
+        $notice = $revisions && $target->hasWorkingCopy()
+            ? __('This entry has unpublished changes in :site (a working copy). The import saves the entry itself and leaves the working copy as it is, so publishing the working copy later would replace the imported text.', ['site' => $siteName])
+            : null;
+
+        return [self::ENTRY, null, $notice];
     }
 
     private function field(Job $job, string $site, EntryContract $source, ?EntryContract $target, string $id, string $handle, array $record, array $incoming): array
@@ -205,6 +277,8 @@ final class Importer
 
         $replacements = [];
         $counts = array_fill_keys(['changed', 'unchanged', 'empty', 'missing', 'source'], 0);
+        $exported = null;
+        $flagged = false;
 
         foreach ($units as $unitId => $unit) {
             $full = "{$id}/{$unitId}";
@@ -230,6 +304,16 @@ final class Importer
                 $state = isset($current[$unitId]) && Unit::canonicalOf($unit->kind, $tokens, $unit->codes) === $current[$unitId]->canonical()
                     ? 'unchanged'
                     : 'changed';
+
+                // Text fields are stored as they are: HTML or a script link the source does not have is flagged.
+                if ($state === 'changed' && $unit->kind === 'string') {
+                    $exported ??= $this->extractor->units($definition, $record['value']);
+
+                    if (AddedMarkup::adds(isset($exported[$unitId]) ? Inline::text($exported[$unitId]->tokens) : '', Inline::text($tokens))) {
+                        $problems[] = __('The translation adds HTML or a link the source text does not have.');
+                        $flagged = true;
+                    }
+                }
 
                 // Into the target's own copy only what changed; into the exported layout every translated segment.
                 if ($state === 'changed' || $out['base'] === 'export') {
@@ -272,8 +356,13 @@ final class Importer
                 : trans_choice(':count segment has no translation in the file and keeps the source text.|:count segments have no translation in the file and keep the source text.', $blank);
         }
 
+        if ($flagged && $out['changed']) {
+            $out['warnings'][] = __('Not ticked: a translation adds HTML or a link that the source text does not have. Check it before you tick this field.');
+        }
+
+        $out['flagged'] = $flagged;
         $out['selectable'] = $out['changed'];
-        $out['selected'] = $out['changed'] && ! $out['outdated'];
+        $out['selected'] = $out['changed'] && ! $out['outdated'] && ! $flagged;
 
         return $out;
     }
@@ -300,6 +389,7 @@ final class Importer
             'changed' => false,
             'selectable' => false,
             'selected' => false,
+            'flagged' => false,
             'warnings' => [],
             'counts' => [],
             'segments' => [],
@@ -356,7 +446,7 @@ final class Importer
      * and a field the person may not edit stops the whole import.
      *
      * @param  string[]  $keys  "entry|field" keys from the preview
-     * @return array{entries: int, fields: int, created: int, file: string}
+     * @return array{entries: int, fields: int, created: int, published: int, workingCopies: int, done: string[], at: string}
      */
     public function apply(User $user, Job $job, string $site, array $parsed, array $keys): array
     {
@@ -370,9 +460,14 @@ final class Importer
         }
 
         $chosen = [];
+        $hidden = collect($plan['entries'])->filter(fn ($entry) => ! $entry['visible'] && $entry['denied'])->pluck('id')->all();
 
         foreach (array_unique($keys) as $key) {
             [$entry, $field] = $fields[$key] ?? [null, null];
+
+            if (! $entry && in_array(explode('|', (string) $key)[0], $hidden, true)) {
+                throw new AuthorizationException(__('You may not view this entry.'));
+            }
 
             if (! $entry) {
                 throw new ImportException(__('A chosen field is not part of this file.'));
@@ -383,7 +478,11 @@ final class Importer
             }
 
             if (! $entry['allowed']) {
-                throw new AuthorizationException($entry['problem'] ?? __('You do not have permission to edit this entry.'));
+                if ($entry['denied']) {
+                    throw new AuthorizationException($entry['problem'] ?? __('You do not have permission to edit this entry.'));
+                }
+
+                throw new ImportException($entry['problem'] ?? __('This entry cannot be imported.'));
             }
 
             if ($field['changed']) {
@@ -391,25 +490,51 @@ final class Importer
             }
         }
 
-        $now = Carbon::now();
-        $result = ['entries' => 0, 'fields' => 0, 'created' => 0];
-        $done = [];
+        // How each entry is saved, decided for all of them before anything is written.
+        $writes = [];
+        $siteName = Site::get($site)->name();
 
         foreach ($chosen as $id => $changes) {
             $source = Entry::find($id);
             $target = $source->in($site);
-            $new = ! $target;
-            $target ??= $this->localize($source, $site);
+            $entry = $target ?? $this->localize($source, $site);
+            [$saveAs, $problem] = $this->saving($user, $target, $entry, $siteName);
 
-            foreach ($changes as $field) {
-                $target->set($field['handle'], $field['value']);
+            if ($problem !== null) {
+                throw new ImportException($problem);
             }
 
-            $target->updateLastModified($user)->save();
+            $writes[] = [$id, $entry, ! $target, $saveAs, $changes];
+        }
+
+        $now = Carbon::now();
+        $result = ['entries' => 0, 'fields' => 0, 'created' => 0, 'published' => 0, 'workingCopies' => 0];
+        $done = [];
+
+        foreach ($writes as [$id, $entry, $new, $saveAs, $changes]) {
+            if ($new) {
+                $entry->published($saveAs === self::PUBLISHED);
+            }
+
+            // As the Control Panel saves an edit by someone who may not publish: as a working copy, made from a
+            // copy of the entry, so that the published entry stays as it is, also in memory.
+            $edit = $saveAs === self::WORKING_COPY ? clone $entry : $entry;
+
+            foreach ($changes as $field) {
+                $edit->set($field['handle'], $field['value']);
+            }
+
+            if ($saveAs === self::WORKING_COPY) {
+                $edit->makeWorkingCopy()->user($user)->save();
+                $result['workingCopies']++;
+            } else {
+                $edit->updateLastModified($user)->save();
+            }
 
             $result['entries']++;
             $result['fields'] += count($changes);
             $result['created'] += $new ? 1 : 0;
+            $result['published'] += $new && $saveAs === self::PUBLISHED ? 1 : 0;
             $done[] = $id;
         }
 
@@ -431,14 +556,13 @@ final class Importer
     /**
      * A new localization, as Statamic makes one in the Control Panel: from the
      * collection's origin choice (the root entry, or the exported entry). It is a
-     * draft unless the config says otherwise.
+     * draft: apply publishes it when the config says so and the person may publish.
      */
     public function localize(EntryContract $source, string $site): EntryContract
     {
         $origin = $source->collection()->originBehavior() === 'root' ? $source->root() : $source;
 
-        return $origin->makeLocalization($site)
-            ->published((bool) config('statamic-translation-export.publish_new_localizations', false));
+        return $origin->makeLocalization($site)->published(false);
     }
 
     /**
@@ -454,9 +578,9 @@ final class Importer
         $runs = [];
         $stack = [];
 
-        foreach ($tokens as [$type, $value]) {
+        foreach (Inline::clean($tokens, $codes) as [$type, $value]) {
             if ($type === 'o') {
-                $stack[] = [$value, ($codes[$value][0] ?? null) === 'm' ? (string) ($codes[$value][1]['type'] ?? '') : null];
+                $stack[] = [$value, (string) ($codes[$value][1]['type'] ?? '')];
             } elseif ($type === 'c') {
                 for ($i = count($stack) - 1; $i >= 0; $i--) {
                     if ($stack[$i][0] === $value) {

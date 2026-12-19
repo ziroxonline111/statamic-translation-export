@@ -50,7 +50,7 @@ class CsvTest extends TestCase
         $job = $this->export($this->super(), ['guide-1'], ['de'], 'csv');
         $csv = $this->exported($job, 'de');
 
-        $this->assertStringStartsWith("\xEF\xBB\xBFunit,entry,field,source,target,job\r\n", $csv);
+        $this->assertStringStartsWith("\xEF\xBB\xBF\"unit\",\"entry\",\"field\",\"source\",\"target\",\"job\"\r\n", $csv);
         $this->assertStringContainsString('"Say ""hi"", then go"', $csv);
         $this->assertStringContainsString("\"Two\nlines, a \"\"quote\"\" and a backslash \\\"\" here\"", $csv);
 

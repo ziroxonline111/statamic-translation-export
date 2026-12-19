@@ -169,7 +169,7 @@ class PermissionsTest extends TestCase
         $this->englishGuide();
         $editor = $this->editor();
         $german = Jobs::find($this->export($this->super(), ['guide-1'], ['sv', 'de']));
-        $swedish = Jobs::find($this->export($this->super(), ['guide-1'], ['sv']));
+        $swedish = Jobs::find($this->export($editor, ['guide-1'], ['sv']));
 
         $this->actingAs($editor)->getJson($this->cp("jobs/{$german->id()}/files/{$german->files()['sv']}"))->assertForbidden();
         $this->actingAs($editor)->get($this->cp("jobs/{$german->id()}/files/{$german->files()['sv']}"))->assertRedirect(cp_route('index'));
@@ -177,9 +177,9 @@ class PermissionsTest extends TestCase
         $this->assertNotNull(Jobs::find($german->id()));
 
         $rows = collect($this->actingAs($editor)->getJson($this->cp('jobs'))->json('jobs'))->keyBy('id');
-        $this->assertFalse($rows[$german->id()]['canManage']);
-        $this->assertNull($rows[$german->id()]['files'][0]['url']);
-        $this->assertTrue($rows[$swedish->id()]['canManage']);
+        $this->assertFalse($rows->has($german->id()), 'An export the editor may not open is not listed.');
+        $this->assertNotNull($rows[$swedish->id()]['files'][0]['url']);
+        $this->assertTrue($rows[$swedish->id()]['canDelete']);
 
         $this->actingAs($editor)->get($this->cp("jobs/{$swedish->id()}/files/{$swedish->files()['sv']}"))->assertOk();
         $this->actingAs($editor)->deleteJson($this->cp("jobs/{$swedish->id()}"))->assertOk();
