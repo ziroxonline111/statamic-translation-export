@@ -128,6 +128,26 @@ class AccessTest extends TestCase
     }
 
     #[Test]
+    public function someone_who_may_view_only_the_target_site_does_not_see_the_source_as_it_is_now(): void
+    {
+        $this->englishGuide();
+        $this->englishGuide('guide-2', ['title' => 'Second guide']);
+        $this->localization('guide-2', 'sv', 'guide-2-sv', ['title' => 'Andra guiden']);
+        $job = $this->export($this->super(), ['guide-1', 'guide-2']);
+        $xliff = $this->translate($this->exported($job, 'sv'), fn ($text) => "SV {$text}");
+        Entry::find('guide-1')->set('title', 'RENAMED SOURCE')->save();
+
+        $this->role('swedish', ['use translation export', 'access sv site', 'view guides entries', 'edit guides entries']);
+        $swedish = $this->user('swedish@example.com', ['swedish']);
+        $this->assertFalse($swedish->can('view', Entry::find('guide-1')));
+
+        $response = $this->upload($swedish, $xliff)->assertOk();
+        $this->assertSame('Packing for a hike', collect($response->json('entries'))->firstWhere('id', 'guide-1')['title'], 'A new localization: the title in the file.');
+        $this->assertSame('Andra guiden', collect($response->json('entries'))->firstWhere('id', 'guide-2')['title'], 'The Swedish entry\'s own title.');
+        $this->assertStringNotContainsString('RENAMED', $response->getContent());
+    }
+
+    #[Test]
     public function the_list_shows_names_and_only_super_users_see_email_addresses(): void
     {
         $this->englishGuide();

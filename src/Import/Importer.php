@@ -168,10 +168,11 @@ final class Importer
             return $this->hidden($plan);
         }
 
-        // The source entry's title, as the preview always showed, unless only the target may be viewed.
+        // The source entry's title, as the preview always showed. Someone who may view only the target sees the
+        // target's title, or the title in the file for a new localization, which would show the source's title now.
         $viewsSource = $user->can('view', $source);
         $plan['visible'] = true;
-        $plan['title'] = (string) (($viewsSource ? $source->value('title') : $made->value('title')) ?: $record['title']);
+        $plan['title'] = (string) (($viewsSource ? $source->value('title') : $target?->value('title')) ?: $record['title']);
         $plan['target'] = $target ? ($target->published() ? 'published' : 'draft') : 'new';
         $plan['editUrl'] = $target ? $target->editUrl() : ($viewsSource ? $source->editUrl() : null);
 
