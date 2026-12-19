@@ -1,0 +1,57 @@
+{
+    "name": "karelialabs/statamic-translation-export",
+    "description": "Send Statamic multisite content to a translation agency and bring it back. Export entries as XLIFF 1.2 or CSV, then import the translated file with a preview before anything is saved.",
+    "type": "statamic-addon",
+    "license": "proprietary",
+    "keywords": ["statamic", "statamic-addon", "translation", "xliff", "localization", "multisite", "translation agency", "csv", "bard"],
+    "homepage": "https://ziroxonline111.github.io/karelia-labs/products/karelia-translation-export/",
+    "authors": [
+        {
+            "name": "Karelia Labs",
+            "homepage": "https://ziroxonline111.github.io/karelia-labs/"
+        }
+    ],
+    "support": {
+        "email": "support@karelialabs.com",
+        "docs": "https://ziroxonline111.github.io/karelia-labs/products/karelia-translation-export/docs/"
+    },
+    "autoload": {
+        "psr-4": {
+            "KareliaLabs\\TranslationExport\\": "src"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "KareliaLabs\\TranslationExport\\Tests\\": "tests"
+        }
+    },
+    "require": {
+        "php": "^8.3",
+        "ext-dom": "*",
+        "ext-libxml": "*",
+        "ext-zip": "*",
+        "statamic/cms": "^6.45"
+    },
+    "require-dev": {
+        "orchestra/testbench": "^10.8 || ^11.0",
+        "phpunit/phpunit": "^11.0 || ^12.0"
+    },
+    "config": {
+        "allow-plugins": {
+            "pixelfear/composer-dist-plugin": true
+        }
+    },
+    "extra": {
+        "statamic": {
+            "name": "Karelia Translation Export",
+            "description": "Export entries for translation as XLIFF 1.2 or CSV and import the translated files with a preview."
+        },
+        "laravel": {
+            "providers": [
+                "KareliaLabs\\TranslationExport\\ServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}
