@@ -5,6 +5,7 @@ namespace KareliaLabs\TranslationExport\Http\Controllers;
 use Illuminate\Auth\Access\AuthorizationException;
 use Inertia\Inertia;
 use KareliaLabs\TranslationExport\Access;
+use KareliaLabs\TranslationExport\Import\Pending;
 use KareliaLabs\TranslationExport\Jobs\Job;
 use KareliaLabs\TranslationExport\Jobs\Jobs;
 use KareliaLabs\TranslationExport\Jobs\Status;
@@ -21,6 +22,7 @@ class JobsController extends CpController
     public function index()
     {
         $this->authorize(Access::PERMISSION);
+        Pending::clean();
 
         return Inertia::render('statamic-translation-export::Jobs', [
             'jobs' => $this->rows(),

@@ -133,7 +133,7 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
         <Alert v-if="result" variant="success" class="mb-6" data-kte="import-result">
             <Heading :text="__('Translation imported into :site', { site: result.site })" />
             <p class="mt-1 text-sm">
-                {{ __(':fields fields in :entries entries were saved.', { fields: result.fields, entries: result.entries }) }}
+                {{ __('Saved :fields in :entries.', { fields: result.fields === 1 ? __('1 field') : __(':count fields', { count: result.fields }), entries: result.entries === 1 ? __('1 entry') : __(':count entries', { count: result.entries }) }) }}
                 <template v-if="result.created">{{ result.created === 1 ? __('1 new localization was created as a draft.') : __(':count new localizations were created as drafts.', { count: result.created }) }}</template>
             </p>
             <div class="mt-3 flex flex-wrap gap-2">
@@ -205,35 +205,38 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
                                 <span v-else class="font-medium">{{ field.label }}</span>
                                 <Badge size="sm" :color="fieldBadge(field).color" :text="fieldBadge(field).text" />
                                 <Badge v-if="field.outdated" size="sm" color="red" :text="__('Source changed since export')" />
+                                <button
+                                    v-if="hiddenCount(field) || open[field.key]"
+                                    type="button"
+                                    class="ms-auto text-sm text-blue-600 hover:underline dark:text-blue-400"
+                                    @click="open = { ...open, [field.key]: !open[field.key] }"
+                                >
+                                    {{ open[field.key] ? __('Hide texts that stay the same') : (hiddenCount(field) === 1 ? __('Show 1 text that stays the same') : __('Show :count texts that stay the same', { count: hiddenCount(field) })) }}
+                                </button>
                             </div>
 
                             <ul v-if="field.warnings.length" class="mt-2 space-y-1 text-sm text-amber-800 dark:text-amber-300">
                                 <li v-for="warning in field.warnings" :key="warning">{{ warning }}</li>
                             </ul>
 
-                            <div v-if="shown(field).length" class="mt-3 hidden gap-4 text-xs font-medium text-gray-500 md:grid md:grid-cols-2">
-                                <span>{{ currentLabel(field) }}</span>
-                                <span>{{ __('From the file') }}</span>
-                            </div>
-
-                            <ul class="mt-1 space-y-3">
+                            <ul v-if="shown(field).length" class="mt-3 space-y-3">
                                 <li v-for="segment in shown(field)" :key="segment.id" class="rounded-md border border-gray-200 p-3 dark:border-gray-800" :data-state="segment.state">
                                     <div class="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                                        <span>{{ segment.label }}</span>
+                                        <span v-if="segment.label !== field.label">{{ segment.label }}</span>
                                         <Badge size="sm" :color="segment.state === 'changed' ? 'amber' : 'default'" :text="stateLabels[segment.state]()" />
                                         <Badge v-if="segment.source === 'changed'" size="sm" color="red" :text="__('Source text changed')" />
                                         <Badge v-if="segment.source === 'gone'" size="sm" color="red" :text="__('No longer in the source')" />
                                     </div>
                                     <div class="grid gap-3 text-sm md:grid-cols-2">
                                         <div class="min-w-0 break-words whitespace-pre-wrap text-gray-600 dark:text-gray-400">
-                                            <span class="mb-0.5 block text-xs font-medium text-gray-500 md:hidden">{{ currentLabel(field) }}</span>
+                                            <span class="mb-0.5 block text-xs font-medium text-gray-500">{{ currentLabel(field) }}</span>
                                             <template v-if="segment.current">
                                                 <template v-for="(run, i) in segment.current" :key="i"><br v-if="run.br" /><span v-else :class="markClasses(run.m)">{{ run.t }}</span></template>
                                             </template>
-                                            <span v-else class="italic text-gray-400">{{ entry.target === 'new' ? __('Not translated yet') : __('Empty') }}</span>
+                                            <span v-else class="italic text-gray-400">{{ entry.problem ? __('Not shown') : entry.target === 'new' ? __('Not translated yet') : __('Empty') }}</span>
                                         </div>
                                         <div class="min-w-0 break-words whitespace-pre-wrap">
-                                            <span class="mb-0.5 block text-xs font-medium text-gray-500 md:hidden">{{ __('From the file') }}</span>
+                                            <span class="mb-0.5 block text-xs font-medium text-gray-500">{{ __('From the file') }}</span>
                                             <template v-if="segment.incoming && segment.state !== 'empty'">
                                                 <template v-for="(run, i) in segment.incoming" :key="i"><br v-if="run.br" /><span v-else :class="markClasses(run.m)">{{ run.t }}</span></template>
                                             </template>
@@ -246,14 +249,6 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
                                 </li>
                             </ul>
 
-                            <button
-                                v-if="hiddenCount(field) || open[field.key]"
-                                type="button"
-                                class="mt-2 text-sm text-blue-600 hover:underline dark:text-blue-400"
-                                @click="open = { ...open, [field.key]: !open[field.key] }"
-                            >
-                                {{ open[field.key] ? __('Hide texts that stay the same') : (hiddenCount(field) === 1 ? __('Show 1 text that stays the same') : __('Show :count texts that stay the same', { count: hiddenCount(field) })) }}
-                            </button>
                         </li>
                     </ul>
                 </Panel>

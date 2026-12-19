@@ -17,7 +17,7 @@ final class Pending
 
     public static function store(string $job, string $site, User $user, string $contents, string $name): string
     {
-        self::clean($job);
+        self::clean();
 
         $token = bin2hex(random_bytes(16));
         $dir = Jobs::path($job, 'pending');
@@ -72,17 +72,12 @@ final class Pending
         return $stored;
     }
 
-    public static function clean(string $job): void
+    /** Deletes uploads of every export that were previewed more than a day ago and never applied. */
+    public static function clean(): void
     {
-        $dir = Jobs::path($job, 'pending');
-
-        if (! File::isDirectory($dir)) {
-            return;
-        }
-
-        foreach (File::files($dir) as $file) {
-            if ($file->getMTime() < time() - self::LIFETIME) {
-                File::delete($file->getPathname());
+        foreach (File::glob(Jobs::root().DIRECTORY_SEPARATOR.'*'.DIRECTORY_SEPARATOR.'pending'.DIRECTORY_SEPARATOR.'*') as $file) {
+            if (is_file($file) && filemtime($file) < time() - self::LIFETIME) {
+                File::delete($file);
             }
         }
     }

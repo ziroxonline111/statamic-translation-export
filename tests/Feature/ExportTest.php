@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\File;
 use KareliaLabs\TranslationExport\Jobs\Jobs;
 use KareliaLabs\TranslationExport\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\Blueprint;
+use Statamic\Facades\Collection;
+use Statamic\Facades\Entry;
 
 class ExportTest extends TestCase
 {
@@ -150,6 +153,31 @@ class ExportTest extends TestCase
         $this->assertSame('sent', $list[0]['status']);
         $this->assertSame('CSV', $list[0]['format']);
         $this->assertSame(['Swedish', 'German'], array_column($list[0]['targets'], 'name'));
+    }
+
+    #[Test]
+    public function entries_from_several_collections_go_into_one_export_and_back(): void
+    {
+        Collection::make('notes')->title('Notes')->routes('/notes/{slug}')->sites(['en', 'sv', 'de'])->save();
+        Blueprint::make('note')->setNamespace('collections.notes')->setContents(['tabs' => ['main' => ['sections' => [['fields' => [
+            ['handle' => 'title', 'field' => ['type' => 'text', 'display' => 'Title', 'localizable' => true]],
+        ]]]]]])->save();
+        Entry::make()->id('note-1')->collection('notes')->locale('en')->slug('a-short-note')->data(['title' => 'A short note'])->save();
+        $this->englishGuide();
+
+        $job = $this->export($this->super(), ['guide-1', 'note-1'], ['sv']);
+        $units = $this->units($this->exported($job, 'sv'));
+
+        $this->assertSame('A short note', $units['note-1/title']['source']);
+        $this->assertSame('Packing for a hike', $units['guide-1/title']['source']);
+        $this->assertSame(['guides', 'notes'], collect(Jobs::find($job)->entries())->pluck('collection')->sort()->values()->all());
+        $this->assertSame(['Guides', 'Notes'], collect($this->actingAs($this->super())->getJson($this->cp('jobs'))->json('jobs.0.collections'))->sort()->values()->all());
+
+        $this->import($this->super(), $this->translate($this->exported($job, 'sv'), fn ($text) => "SV {$text}"))->assertOk()->assertJson(['entries' => 2, 'created' => 2]);
+
+        $this->assertSame('SV A short note', Entry::find('note-1')->in('sv')->get('title'));
+        $this->assertSame('SV Packing for a hike', Entry::find('guide-1')->in('sv')->get('title'));
+        $this->assertSame('imported', $this->actingAs($this->super())->getJson($this->cp('jobs'))->json('jobs.0.status'));
     }
 
     #[Test]

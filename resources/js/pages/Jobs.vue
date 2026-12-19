@@ -56,7 +56,7 @@ function progress(target) {
             variant="warning"
             class="mb-6"
             :heading="__('This site has only one language')"
-            :text="__('Translation Export works between the sites of a Statamic multisite install, which needs Statamic Pro. Add a second site under Configuration > Sites to get started.')"
+            :text="__('Translation Export works between the sites of a Statamic multisite install, which needs Statamic Pro. Add a second site under Settings > Sites to get started.')"
         />
 
         <Alert v-if="error" variant="error" class="mb-6" :text="error" />
@@ -72,7 +72,7 @@ function progress(target) {
         </Panel>
 
         <Panel v-else :heading="jobs.length === 1 ? __('1 export') : __(':count exports', { count: jobs.length })">
-            <div class="hidden gap-4 border-b border-gray-200 px-4 py-2 text-xs font-medium text-gray-500 lg:grid lg:grid-cols-[9.5rem_8rem_minmax(0,1fr)_minmax(0,1.2fr)_6rem_8.5rem_minmax(0,1fr)] dark:border-gray-800 dark:text-gray-400">
+            <div class="kte-jobs-head gap-4 border-b border-gray-200 px-4 py-2 text-xs font-medium text-gray-500 lg:grid-cols-[9.5rem_8rem_minmax(0,1fr)_minmax(0,1.2fr)_6rem_8.5rem_minmax(0,1fr)] dark:border-gray-800 dark:text-gray-400">
                 <span>{{ __('Date') }}</span>
                 <span>{{ __('Person') }}</span>
                 <span>{{ __('Entries') }}</span>
@@ -90,18 +90,18 @@ function progress(target) {
                     :data-status="job.status"
                     class="grid gap-x-4 gap-y-2 px-4 py-4 text-sm lg:grid-cols-[9.5rem_8rem_minmax(0,1fr)_minmax(0,1.2fr)_6rem_8.5rem_minmax(0,1fr)]"
                 >
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Date') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Date') }}</span>
                         <span class="font-medium tabular-nums">{{ formatTime(job.createdAt) }}</span>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Person') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Person') }}</span>
                         <span class="min-w-0 break-words">{{ job.user }}</span>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Entries') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Entries') }}</span>
                         <div class="min-w-0">
                             <div>{{ job.entries === 1 ? __('1 entry') : __(':count entries', { count: job.entries }) }}</div>
                             <div class="text-xs text-gray-500 dark:text-gray-400">
@@ -110,8 +110,8 @@ function progress(target) {
                         </div>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Languages') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Languages') }}</span>
                         <div class="min-w-0">
                             <div class="text-gray-600 dark:text-gray-400">{{ __('From :site', { site: job.source }) }}</div>
                             <ul class="mt-0.5 space-y-0.5">
@@ -123,13 +123,13 @@ function progress(target) {
                         </div>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Format') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Format') }}</span>
                         <span>{{ job.format }}</span>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Status') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Status') }}</span>
                         <div>
                             <Badge size="sm" :color="statusBadge(job.status).color" :text="statusBadge(job.status).text" />
                             <p v-if="job.status === 'outdated'" class="mt-1 text-xs text-gray-600 dark:text-gray-400">
@@ -140,8 +140,8 @@ function progress(target) {
                         </div>
                     </div>
 
-                    <div class="flex gap-2 lg:block">
-                        <span class="w-24 shrink-0 text-gray-500 lg:hidden">{{ __('Files') }}</span>
+                    <div class="kte-cell">
+                        <span class="kte-cell-label w-24 shrink-0 text-gray-500">{{ __('Files') }}</span>
                         <div class="min-w-0 space-y-1">
                             <template v-if="job.canManage">
                                 <ul class="space-y-0.5">

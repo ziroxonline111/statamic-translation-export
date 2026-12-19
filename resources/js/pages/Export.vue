@@ -214,7 +214,7 @@ async function submit() {
                                         v-for="handle in targets"
                                         :key="handle"
                                         size="sm"
-                                        :color="entry.sites?.[handle] ? 'green' : 'default'"
+                                        :color="{ published: 'green', draft: 'sky' }[entry.sites?.[handle]] ?? 'default'"
                                         :text="translationState(entry, handle)"
                                     />
                                 </div>
@@ -228,7 +228,7 @@ async function submit() {
             <Panel :heading="__('3. Format')">
                 <div class="p-4">
                     <RadioGroup :model-value="format" data-kte="format" @update:model-value="format = $event">
-                        <Radio value="xliff" :label="__('XLIFF 1.2')" :description="__('For translation agencies and translation tools such as Trados, memoQ or Phrase. Formatting is kept as inline tags.')" />
+                        <Radio value="xliff" :label="__('XLIFF 1.2')" :description="__('The standard exchange format of translation agencies and translation tools. Formatting is kept as inline tags.')" />
                         <Radio value="csv" :label="__('CSV')" :description="__('For a spreadsheet. One row per text, with the translation in the target column.')" />
                     </RadioGroup>
                     <p class="mt-3 text-sm text-gray-600 dark:text-gray-400">

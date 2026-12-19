@@ -287,6 +287,28 @@ class ImportTest extends TestCase
     }
 
     #[Test]
+    public function previews_that_were_never_applied_are_deleted_after_a_day(): void
+    {
+        $this->englishGuide();
+        $job = $this->export($this->super(), ['guide-1'], ['de']);
+        $preview = $this->upload($this->super(), $this->upper($this->exported($job, 'de')))->assertOk()->json();
+        $files = File::glob(Jobs::path($job, 'pending').'/*');
+        $this->assertCount(2, $files);
+
+        $this->actingAs($this->super())->get($this->cp(''))->assertOk();
+        $this->assertCount(2, File::glob(Jobs::path($job, 'pending').'/*'), 'A recent preview is kept.');
+
+        foreach ($files as $file) {
+            touch($file, time() - 86401);
+        }
+        $this->actingAs($this->super())->get($this->cp(''))->assertOk();
+
+        $this->assertSame([], File::glob(Jobs::path($job, 'pending').'/*'));
+        $this->fresh()->actingAs($this->super())->postJson($preview['applyUrl'], ['fields' => ['guide-1|title']])
+            ->assertStatus(422)->assertJsonValidationErrors('file');
+    }
+
+    #[Test]
     public function only_fields_of_this_file_can_be_applied(): void
     {
         $this->englishGuide();

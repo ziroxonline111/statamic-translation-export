@@ -1,3 +1,30 @@
 @import "@statamic/cms/tailwind.css";
 
 @source "../js";
+
+/*
+ * What changes with the screen width uses classes of our own. The Control Panel's stylesheet has
+ * utilities such as .hidden and .flex too, and they would win over responsive ones from this file.
+ */
+.kte-jobs-head {
+    display: none;
+}
+
+.kte-cell {
+    display: flex;
+    gap: 0.5rem;
+}
+
+@media (min-width: 64rem) {
+    .kte-jobs-head {
+        display: grid;
+    }
+
+    .kte-cell {
+        display: block;
+    }
+
+    .kte-cell-label {
+        display: none;
+    }
+}
