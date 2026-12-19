@@ -7,12 +7,27 @@ use KareliaLabs\TranslationExport\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Statamic\Facades\Entry;
 use Statamic\Facades\Permission;
+use Statamic\Facades\Site;
 
 class PermissionsTest extends TestCase
 {
     private function upper(string $xliff): string
     {
         return $this->translate($xliff, fn ($text) => mb_strtoupper($text));
+    }
+
+    #[Test]
+    public function with_one_site_every_page_opens_and_says_that_a_second_site_is_needed(): void
+    {
+        $multi = $this->actingAs($this->super())->get($this->cp('import'))->assertOk()->getContent();
+        $this->assertDoesNotMatchRegularExpression('/(&quot;|")multisite(&quot;|"):false/', $multi);
+
+        Site::setSites(['en' => ['name' => 'English', 'locale' => 'en_US', 'url' => 'http://localhost/']]);
+
+        foreach (['', 'export', 'import'] as $page) {
+            $html = $this->actingAs($this->super())->get($this->cp($page))->assertOk()->getContent();
+            $this->assertMatchesRegularExpression('/(&quot;|")multisite(&quot;|"):false/', $html, "The page /{$page} tells the user that multisite is off.");
+        }
     }
 
     #[Test]

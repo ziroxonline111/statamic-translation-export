@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\File;
 use KareliaLabs\TranslationExport\Jobs\Jobs;
 use KareliaLabs\TranslationExport\Tests\TestCase;
 use PHPUnit\Framework\Attributes\Test;
+use Statamic\Facades\Collection;
 use Statamic\Facades\Entry;
 
 class ImportTest extends TestCase
@@ -126,6 +127,21 @@ class ImportTest extends TestCase
         }
         $this->assertSame(6, $de->value('reading_time'));
         $this->assertSame('Packing for a hike', $en->get('title'));
+    }
+
+    #[Test]
+    public function new_localizations_can_be_published_straight_away_by_config(): void
+    {
+        config(['statamic-translation-export.publish_new_localizations' => true]);
+        $this->englishGuide();
+        $this->localization('guide-1', 'sv', 'guide-1-sv', ['title' => 'Packa'], published: false);
+        $job = $this->export($this->super(), ['guide-1'], ['sv', 'de']);
+
+        $this->import($this->super(), $this->upper($this->exported($job, 'de')))->assertOk()->assertJson(['created' => 1]);
+        $this->import($this->super(), $this->upper($this->exported($job, 'sv')), ['guide-1|title'])->assertOk()->assertJson(['created' => 0]);
+
+        $this->assertTrue(Entry::find('guide-1')->in('de')->published());
+        $this->assertFalse(Entry::find('guide-1-sv')->published(), 'An existing draft stays a draft.');
     }
 
     #[Test]
@@ -251,6 +267,28 @@ class ImportTest extends TestCase
     }
 
     #[Test]
+    public function a_link_the_translation_points_elsewhere_keeps_its_address(): void
+    {
+        $this->englishGuide();
+        $swedishBody = Entry::find('guide-1')->get('body');
+        $swedishBody[2]['content'][1]['content'][0]['content'] = [$this->t('Läs '), $this->t('guiden', $this->link('/sv/guider/sovsackar')), $this->t(' först')];
+        $this->localization('guide-1', 'sv', 'guide-1-sv', ['title' => 'Packa lätt', 'body' => $swedishBody]);
+
+        $job = $this->export($this->super(), ['guide-1'], ['sv']);
+        $xliff = $this->exported($job, 'sv');
+        $this->assertStringNotContainsString('sovsackar', $xliff, 'Link addresses are not written into the file.');
+
+        // The Swedish link has its own tag in the filled-in target, apart from the English one.
+        $this->assertSame('Läs <g id="2" ctype="link">guiden</g> först', $this->units($xliff)['guide-1/body/2/content/1/content/0']['target']);
+        $xliff = str_replace('>guiden</g>', '>guiden om sovsäckar</g>', $xliff, $replaced);
+        $this->assertSame(1, $replaced);
+        $this->import($this->super(), $xliff, ['guide-1|body'])->assertOk()->assertJson(['fields' => 1]);
+
+        $paragraph = Entry::find('guide-1-sv')->get('body')[2]['content'][1]['content'][0]['content'];
+        $this->assertSame([$this->t('Läs '), $this->t('guiden om sovsäckar', $this->link('/sv/guider/sovsackar')), $this->t(' först')], $paragraph);
+    }
+
+    #[Test]
     public function the_import_is_recorded_on_the_job_with_its_file(): void
     {
         $this->englishGuide();
@@ -284,6 +322,39 @@ class ImportTest extends TestCase
         $this->fresh()->actingAs($other)->postJson($preview['applyUrl'], ['fields' => ['guide-1|title']])
             ->assertStatus(422)->assertJsonValidationErrors('file');
         $this->assertNull(Entry::find('guide-1')->in('de'));
+    }
+
+    #[Test]
+    public function with_revisions_on_the_entry_is_saved_and_a_working_copy_is_left_alone_with_a_warning(): void
+    {
+        $revisions = storage_path('framework/testing/translation-export-revisions');
+        File::deleteDirectory($revisions);
+        config(['statamic.revisions.enabled' => true, 'statamic.revisions.path' => $revisions]);
+        Collection::find('guides')->revisionsEnabled(true)->save();
+
+        try {
+            $this->englishGuide();
+            $this->localization('guide-1', 'sv', 'guide-1-sv', ['title' => 'Packa']);
+            $this->localization('guide-1', 'de', 'guide-1-de', ['title' => 'Packen']);
+            $draft = Entry::find('guide-1-sv');
+            $draft->set('title', 'Packa, utkast');
+            $draft->makeWorkingCopy()->save();
+            $this->assertTrue(Entry::find('guide-1-sv')->hasWorkingCopy());
+
+            $job = $this->export($this->super(), ['guide-1'], ['sv', 'de']);
+            $preview = $this->upload($this->super(), $this->upper($this->exported($job, 'sv')))->assertOk()->json();
+            $this->assertStringContainsString('a working copy', $preview['entries'][0]['notice']);
+            $this->assertNull($this->upload($this->super(), $this->upper($this->exported($job, 'de')))->assertOk()->json('entries.0.notice'));
+
+            $this->fresh()->actingAs($this->super())->postJson($preview['applyUrl'], ['fields' => ['guide-1|title']])->assertOk();
+
+            $sv = Entry::find('guide-1-sv');
+            $this->assertSame('PACKING FOR A HIKE', $sv->get('title'));
+            $this->assertSame('Packa, utkast', $sv->fromWorkingCopy()->get('title'), 'The working copy keeps its own text.');
+            $this->assertCount(0, $sv->revisions(), 'The import makes no revision.');
+        } finally {
+            File::deleteDirectory($revisions);
+        }
     }
 
     #[Test]

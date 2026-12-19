@@ -124,6 +124,7 @@ final class Importer
             'target' => null,
             'allowed' => false,
             'problem' => null,
+            'notice' => null,
             'editUrl' => null,
             'fields' => [],
         ];
@@ -151,6 +152,11 @@ final class Importer
             $plan['problem'] = __('You do not have permission to edit this entry in :site.', ['site' => $siteName]);
         } else {
             $plan['allowed'] = true;
+        }
+
+        // The import saves the entry itself. A working copy is left as it is, and publishing it later would win.
+        if ($target && $target->revisionsEnabled() && $target->hasWorkingCopy()) {
+            $plan['notice'] = __('This entry has unpublished changes in :site (a working copy). The import saves the entry itself and leaves the working copy as it is, so publishing the working copy later would replace the imported text.', ['site' => $siteName]);
         }
 
         foreach ($record['fields'] as $handle => $field) {

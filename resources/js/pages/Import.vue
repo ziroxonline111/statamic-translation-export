@@ -25,6 +25,23 @@ const input = ref(null);
 const fields = computed(() => (preview.value?.entries ?? []).flatMap((entry) => entry.fields.map((field) => ({ entry, field }))));
 const chosenKeys = computed(() => Object.keys(chosen.value).filter((key) => chosen.value[key]));
 const changedCount = computed(() => fields.value.filter(({ field }) => field.changed).length);
+const changedEntries = computed(() => (preview.value?.entries ?? []).filter((entry) => entry.fields.some((field) => field.changed)).length);
+
+function changeSummary() {
+    const count = changedCount.value;
+    const total = preview.value.entries.length;
+    const fieldsText = count === 1 ? __('1 field would change') : __(':count fields would change', { count });
+
+    if (!count) {
+        return `${fieldsText}.`;
+    }
+
+    if (changedEntries.value === total) {
+        return `${fieldsText}, ${total === 1 ? __('in 1 entry') : __('in :count entries', { count: total })}.`;
+    }
+
+    return `${fieldsText}, ${__('in :changed of the :count entries in the file', { changed: changedEntries.value, count: total })}.`;
+}
 
 function pick(event) {
     file.value = event.target.files?.[0] ?? null;
@@ -130,6 +147,14 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
             :text="__('Upload a translated file that was exported here. You see every change before anything is saved.')"
         />
 
+        <Alert
+            v-if="!multisite"
+            variant="warning"
+            class="mb-6"
+            :heading="__('This site has only one language')"
+            :text="__('Translation Export works between the sites of a Statamic multisite install, which needs Statamic Pro.')"
+        />
+
         <Alert v-if="result" variant="success" class="mb-6" data-kte="import-result">
             <Heading :text="__('Translation imported into :site', { site: result.site })" />
             <p class="mt-1 text-sm">
@@ -171,8 +196,7 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
                     </p>
                     <p>
                         {{ __('Into :site:', { site: preview.site.name }) }}
-                        {{ changedCount === 1 ? __('1 field would change', {}) : __(':count fields would change', { count: changedCount }) }},
-                        {{ preview.totals.entries === 1 ? __('in 1 entry') : __('in :count entries', { count: preview.totals.entries }) }}.
+                        {{ changeSummary() }}
                         {{ __('Nothing is saved until you apply.') }}
                     </p>
                 </div>
@@ -192,6 +216,7 @@ const kb = computed(() => (props.maxUploadKb >= 1024 ? `${Math.round(props.maxUp
                     </template>
 
                     <Alert v-if="entry.problem" variant="error" class="m-4" :text="entry.problem" data-kte="entry-problem" />
+                    <Alert v-if="entry.notice" variant="warning" class="m-4" :text="entry.notice" data-kte="entry-notice" />
 
                     <ul class="divide-y divide-gray-200 dark:divide-gray-800">
                         <li v-for="field in entry.fields" :key="field.key" class="px-4 py-4" :data-field="field.key">

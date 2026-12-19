@@ -71,7 +71,7 @@ The import is added to the export in the list, and the file you uploaded is kept
 - **Into a translation laid out differently** since the export, the field gets the layout of the exported source, with the translation in it. The preview warns about this.
 - **Into a new translation**, the field gets the layout of the exported source. Segments without a translation keep the source text.
 - **New localizations are drafts**, so nothing goes live before someone publishes it. Their origin is the exported entry, or the root entry when the collection's origin setting is *root*. Like a localization made in the Control Panel, they get the source entry's slug: change it in the entry if each language should have its own URL.
-- **Saving** works like saving in the Control Panel: Statamic's events run, and the entry shows the importing person as its last editor. With revisions on, the import saves the entry directly, without a working copy or a revision, so a published translation shows the new text at once.
+- **Saving** works like saving in the Control Panel: Statamic's events run, and the entry shows the importing person as its last editor. With revisions on, the import saves the entry directly, without a working copy or a revision, so a published translation shows the new text at once. If the entry has a working copy with unpublished changes, the preview warns: the import leaves the working copy as it is, and publishing it later would replace the imported text.
 - A markdown field is one segment, with its markdown signs (such as `-` before a list item) for the translator to keep. Text fields keep the spaces around their text.
 
 ## Who can do what
@@ -106,6 +106,7 @@ PHP's own `upload_max_filesize` and `post_max_size` also limit uploads.
 - **Up to 2,000 entries per export.** Export larger collections in parts.
 - **Files are tied to your app key.** Each file is signed with the site's `APP_KEY`, so files exported before the key is changed can no longer be imported. Export them again.
 - **XLIFF 1.2.** XLIFF 2 files are not read.
+- **Link addresses are not in the file.** A link gets the address of the tag it carries: in a new translation that is the source entry's link, and the links of a translation that was filled in keep their own addresses as long as the translator keeps their tags. To point a link at another language's page, change it in the entry.
 - **Files are kept on your site's disk**, one folder per export in `storage/statamic/translation-export`: the export record with a copy of the exported fields, the exported files, and the imported files as they were uploaded. They stay until you delete the export. A preview that is never applied is deleted after a day. Keep that folder when you deploy, as you keep the rest of `storage`.
 - **Not tested:** entries stored in a database instead of files, and files made by specific translation tools. Our tests write and translate the files themselves.
 - **Nothing leaves your server.** The addon makes no network requests and has no telemetry.
