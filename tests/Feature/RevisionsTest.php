@@ -69,6 +69,8 @@ class RevisionsTest extends TestCase
 
         $preview = $this->upload($editor, $xliff)->assertOk()->json();
         $entry = collect($preview['entries'])->firstWhere('id', 'guide-1');
+        $this->assertSame('Packing for a hike', $entry['title'], 'The heading is the source entry\'s title.');
+        $this->assertSame('published', $entry['target']);
         $this->assertSame('working-copy', $entry['saveAs']);
         $this->assertTrue($entry['allowed']);
         $this->assertNull($entry['problem']);

@@ -168,10 +168,12 @@ final class Importer
             return $this->hidden($plan);
         }
 
+        // The source entry's title, as the preview always showed, unless only the target may be viewed.
+        $viewsSource = $user->can('view', $source);
         $plan['visible'] = true;
-        $plan['title'] = (string) ($made->value('title') ?: $record['title']);
+        $plan['title'] = (string) (($viewsSource ? $source->value('title') : $made->value('title')) ?: $record['title']);
         $plan['target'] = $target ? ($target->published() ? 'published' : 'draft') : 'new';
-        $plan['editUrl'] = $target ? $target->editUrl() : ($user->can('view', $source) ? $source->editUrl() : null);
+        $plan['editUrl'] = $target ? $target->editUrl() : ($viewsSource ? $source->editUrl() : null);
 
         if (! $source->collection()->sites()->contains($site)) {
             $plan['problem'] = __('The collection is not available in :site.', ['site' => $siteName]);
